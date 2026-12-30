@@ -353,7 +353,7 @@ async function readDevice(action = 'read') {
     display(raw,profile,identity);
     if (backingUp) {
       if (!identity.writable || profile !== previousProfile || syncNeeded) throw Error('设备或配置已变化，未创建备份。请核对后重试。');
-      try { editor.backup(raw,profile); }
+      try { await editor.backup(raw,profile); }
       catch (error) { throw Error(`本机备份失败：${error.message}。也可以下载当前 BIN。`); }
       const message = `配置 #${profile+1} 已备份到本机客户端。`;
       log('BIN',message);

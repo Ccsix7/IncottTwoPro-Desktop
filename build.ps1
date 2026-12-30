@@ -27,7 +27,7 @@ try {
     $assets = 'index.html','style.css','theme.css','bridge.js','protocol.js','settings.js','editor.js','app.js','macro.js','motion.js','mouse.png','top.png'
     $res = $assets | ForEach-Object { "/resource:$_,$_" }
     $refs = 'WindowsBase','PresentationCore','PresentationFramework' | ForEach-Object { "/r:$fx\WPF\$_.dll" }
-    & "$fx\csc.exe" /nologo /target:winexe /win32icon:Incott.ico /platform:x64 /optimize+ "/out:$out\IncottTwoPro.exe" /r:System.Web.Extensions.dll "/r:$out\Microsoft.Web.WebView2.Core.dll" "/r:$out\Microsoft.Web.WebView2.Wpf.dll" /r:System.Xaml.dll @refs @res Client.cs Engine.cs Receiver.cs Board.cs Version.cs
+    & "$fx\csc.exe" /nologo /target:winexe /win32icon:Incott.ico /platform:x64 /optimize+ "/out:$out\IncottTwoPro.exe" /r:System.Web.Extensions.dll "/r:$out\Microsoft.Web.WebView2.Core.dll" "/r:$out\Microsoft.Web.WebView2.Wpf.dll" /r:System.Xaml.dll @refs @res Client.cs Engine.cs Receiver.cs Board.cs Version.cs ProfileStore.cs
     if ($LASTEXITCODE) { throw '编译失败' }
 } finally { Pop-Location }
 foreach ($file in 'LICENSE','README.md','DISCLAIMER.md','WebView2-LICENSE.txt','WebView2-NOTICE.txt','MIT-reference.txt') {

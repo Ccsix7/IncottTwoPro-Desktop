@@ -1,4 +1,4 @@
-'use strict';
+﻿'use strict';
 (()=>{
  const el=id=>document.getElementById(id), root=document.documentElement;
  const button=el('motionSwitch'), reduced=matchMedia('(prefers-reduced-motion: reduce)');
@@ -9,7 +9,10 @@
   button.title=active?'关闭客户端动效':'开启客户端动效（仅本软件）';
   if(!active)document.getAnimations().forEach(a=>a.cancel());
  }
- button.onclick=()=>{preference=root.dataset.motion==='on'?'off':'on';localStorage.setItem('ui-motion',preference);sync()};
+ button.onclick=async()=>{
+  const next=root.dataset.motion==='on'?'off':'on';
+  try{await persistSetting('ui-motion',next);preference=next;sync()}catch(e){status(e.message,true)}
+ };
  reduced.onchange=sync;sync();
  const animate=(node,frames,duration=215,delay=0)=>{
   if(!node||root.dataset.motion==='off'||document.hidden||el('capture').classList.contains('active'))return;

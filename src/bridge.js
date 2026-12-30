@@ -20,3 +20,8 @@ const desktop=(()=>{
  hid.requestDevice=async()=>[dev];
  return {hid,call};
 })();
+
+async function persistSetting(key,value){
+ await desktop.call('setting',[key,value]);
+ localStorage.setItem(key,value);
+}

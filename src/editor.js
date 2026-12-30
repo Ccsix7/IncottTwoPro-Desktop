@@ -1,4 +1,4 @@
-'use strict';
+﻿'use strict';
 
 const editor = (() => {
   const byId = id => document.getElementById(id);
@@ -30,8 +30,8 @@ const editor = (() => {
   function button(label, action) {
     const b = node('button',label);
     b.type = 'button';
-    b.onclick = () => {
-      try { action(); } catch (error) { note(error.message,true); }
+    b.onclick = async () => {
+      try { await action(); } catch (error) { note(error.message,true); }
     };
     return b;
   }
@@ -43,9 +43,9 @@ const editor = (() => {
   }
   const lightFields=[160,179,78];
   function lightKey(){return 'incott.0207.light.previous.'+profile}
-  function rememberLight(){
+  async function rememberLight(){
     const value=JSON.stringify(lightFields.map(a=>Array.from(raw.slice(a,a+(a===160?7:2)))));
-    localStorage.setItem(lightKey(),value);
+    await persistSetting(lightKey(),value);
     if(localStorage.getItem(lightKey())!==value)throw Error('无法保存灯光备份，已停止');
   }
   function lightOptions(){
@@ -58,7 +58,7 @@ const editor = (() => {
       '当前为「'+(settings.modes[mode]||'未知')+'」。'+(motion===1?'移动时自动熄灯，停下后恢复。':'移动时也会保留主灯效果。'));
     const line=node('div');line.className='lightActions';
     const move=settings.fields(raw).find(f=>f.address===179);
-    function run(items,title,reset=false){
+    async function run(items,title,reset=false){
       const steps=[];
       for(const [a,next] of items){
         if(!lightFields.includes(a)||settings.same(raw.slice(a,a+next.length),next))continue;
@@ -66,7 +66,7 @@ const editor = (() => {
       }
       if(!steps.length){render();note('当前设置已符合要求，无需重复写入。');return}
       if(!confirm('配置 #'+(profile+1)+' · '+title+'\n'+steps.map(x=>x.summary.split('\n')[0]).join('\n')+'\n仅修改上列灯光设置，确认应用？'))return;
-      if(!reset)rememberLight();
+      if(!reset)await rememberLight();
       submit({lighting:steps,title});
     }
     const keep=button('移动时也亮',()=>run([[179,move.encode(0)]],'保留当前灯效'));
@@ -76,13 +76,13 @@ const editor = (() => {
       const speed=speeds.indexOf(raw[164]),level=levels.indexOf(raw[165]);
       if(speed<0||level<0)throw Error('当前速度或亮度未识别，请先手动应用流光模式。');
       const flow=settings.light(raw,0,settings.rgb(raw.slice(161,164)),speed,level);
-      run([[160,flow],[179,move.encode(1)]],'静止时流光，移动时熄灯');
+      return run([[160,flow],[179,move.encode(1)]],'静止时流光，移动时熄灯');
     });
     idle.id='idleFlow';idle.disabled=mode===0&&motion===1;
     const reset=button('重置灯光',()=>{
       const saved=JSON.parse(localStorage.getItem(lightKey())||'null');
       if(!saved){render();note('已撤销未应用的灯光调整，保留鼠标当前设置。');return}
-      run(lightFields.map((a,i)=>[a,Uint8Array.from(saved[i])]),'恢复上次修改前的灯光',true);
+      return run(lightFields.map((a,i)=>[a,Uint8Array.from(saved[i])]),'恢复上次修改前的灯光',true);
     });
     reset.id='resetLight';
     const available=localStorage.getItem(lightKey());
@@ -217,7 +217,7 @@ const editor = (() => {
       label.append(input);
       get = () => field.encode(input.value);
     }
-    const apply = button('应用',() => { const next=get();if(settings.same(field.current,next)){note('当前设置已生效，无需重复应用。');return} const change = settings.change(raw,field.address,next);if(lightFields.includes(field.address))rememberLight(); if(field.address === 169 && change.next[0] === 0 && !confirm('0 ms 尚未实机验证，可能产生意外双击。请先备份配置。确定写入并读回核对吗？')) return; submit(change); });
+    const apply = button('应用',async () => { const next=get();if(settings.same(field.current,next)){note('当前设置已生效，无需重复应用。');return} const change = settings.change(raw,field.address,next);if(lightFields.includes(field.address))await rememberLight(); if(field.address === 169 && change.next[0] === 0 && !confirm('0 ms 尚未实机验证，可能产生意外双击。请先备份配置。确定写入并读回核对吗？')) return; submit(change); });
     apply.setAttribute('aria-label',`应用${field.name}`);
     row.append(apply);
     return row;
@@ -228,11 +228,11 @@ const editor = (() => {
     if (!Array.isArray(entries)) throw Error('本机备份格式错误');
     return entries;
   }
-  function backup(data, index) {
+  async function backup(data, index) {
     const entries = backups();
     entries.unshift({ date:new Date().toISOString(), profile:index, data:Array.from(data) });
     const json = JSON.stringify(entries.slice(0,40));
-    localStorage.setItem(storageKey,json);
+    await persistSetting(storageKey,json);
     if (localStorage.getItem(storageKey) !== json) throw Error('无法验证本机备份');
     showHistory();
   }

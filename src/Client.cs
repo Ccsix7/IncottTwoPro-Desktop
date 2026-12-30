@@ -13,26 +13,31 @@ class Client:Window {
  JavaScriptSerializer json=new JavaScriptSerializer();
  string root=AppDomain.CurrentDomain.BaseDirectory;
  const string home="https://incott.local/index.html";
- bool test;Board board;
+ bool test,leaving;Board board; ProfileStore store; bool inspect=Environment.GetCommandLineArgs().Contains("--settings-check");
  [System.Runtime.InteropServices.DllImport("dwmapi.dll")]static extern int DwmSetWindowAttribute(IntPtr h,int attr,ref int value,int size);
  public Client(bool check){
  Background=System.Windows.Media.Brushes.Black;
  SourceInitialized+=delegate{var hwnd=new System.Windows.Interop.WindowInteropHelper(this).Handle;int dark=1,color=0x10100d;DwmSetWindowAttribute(hwnd,20,ref dark,4);DwmSetWindowAttribute(hwnd,35,ref color,4);};
- test=check;Title="因科特 Two Pro  ·  鼠标控制台 0.1.1（非官方）";Width=1170;Height=800;MinWidth=820;MinHeight=610;
+ test=check;Title="因科特 Two Pro  ·  鼠标控制台 0.1.2（非官方）";Width=1170;Height=800;MinWidth=820;MinHeight=610;
  WindowStartupLocation=WindowStartupLocation.CenterScreen;Content=web;
- if(test){ShowInTaskbar=false;Opacity=0;}
+ if(test||inspect){ShowInTaskbar=false;Opacity=0;}
  Loaded+=async delegate{try{await Start();}catch(Exception ex){Fail(ex.ToString());}};
- Closing+=(o,e)=>{if(board!=null)e.Cancel=true;};
- Closed+=delegate{hid.Dispose();web.Dispose();};
+ Closing+=async(o,e)=>{if(board!=null||leaving){e.Cancel=true;return;}if(store==null||store.Browser==null)return;
+ e.Cancel=true;leaving=true;Hide();hid.Dispose();web.Dispose();
+ var owner=store;await Task.Yield();await Task.Run(()=>owner.Cleanup());store=null;leaving=false;Close();};
+ Closed+=delegate{if(store!=null){hid.Dispose();web.Dispose();}};
  }
  void Fail(string msg){
- if(test)File.WriteAllText(Path.Combine(root,"check.log"),msg);
+ if(test||inspect)File.WriteAllText(Path.Combine(root,"check.log"),msg);
  else MessageBox.Show(msg,"启动出错");Close();
  }
  void Post(object o){if(web.CoreWebView2!=null)core.PostWebMessageAsJson(json.Serialize(o));}
  async Task Start(){
- var env=await CoreWebView2Environment.CreateAsync(null,Path.Combine(root,test?"test-data":"客户端数据"));
+ store=new ProfileStore(root,test);
+ var env=await CoreWebView2Environment.CreateAsync(null,store.Folder);
  await web.EnsureCoreWebView2Async(env);core=web.CoreWebView2;
+ store.Browser=System.Diagnostics.Process.GetProcessById((int)core.BrowserProcessId);
+ if(!store.Import)await core.AddScriptToExecuteOnDocumentCreatedAsync(store.InitScript());
  web.DefaultBackgroundColor=System.Drawing.Color.Black;var st=core.Settings;st.AreDefaultContextMenusEnabled=false;st.AreDevToolsEnabled=false;st.AreBrowserAcceleratorKeysEnabled=false;
  st.IsStatusBarEnabled=false;st.IsZoomControlEnabled=false;st.IsBuiltInErrorPageEnabled=false;st.AreHostObjectsAllowed=false;
  core.NewWindowRequested+=(o,e)=>e.Handled=true;
@@ -56,8 +61,11 @@ class Client:Window {
  string path=Path.Combine(root,"宏配置.json");object value=null;
  if(board!=null)throw new Exception("正在保存到鼠标，请稍候");
  switch(msg.action){
+ case "setting":
+ if(test||inspect)throw new Exception("检查模式只读");
+ store.Update(json.ConvertToType<string[]>(msg.data));break;
  case "board":
- if(test)throw new Exception("测试模式禁止改动");
+ if(test||inspect)throw new Exception("测试模式禁止改动");
  var request=json.ConvertToType<BoardRequest>(msg.data);
 
  var operation=board=new Board(hid,root);
@@ -73,7 +81,7 @@ class Client:Window {
 
  case "save":
  var lib=json.ConvertToType<Library>(msg.data);lib.Check();
- if(test)throw new Exception("测试模式禁止改动");
+ if(test||inspect)throw new Exception("测试模式禁止改动");
  File.WriteAllText(path+".tmp",json.Serialize(lib));
  if(File.Exists(path))File.Replace(path+".tmp",path,null);else File.Move(path+".tmp",path);
  break;
@@ -95,13 +103,20 @@ class Client:Window {
  Fail(first+" "+result);
  }catch(Exception ex){Fail(ex.ToString());}
  };
- if(!test)core.NavigationCompleted+=async(o,e)=>{if(e.IsSuccess&&core.Source==home)await core.ExecuteScriptAsync("void startConnection()");};
+ if(!test)core.NavigationCompleted+=async(o,e)=>{
+ try{
+ if(!e.IsSuccess||core.Source!=home)throw new Exception("本地界面加载失败");
+ store.Accept(await core.ExecuteScriptAsync(store.ReadScript()));
+ if(inspect){Fail("OK");return;}
+ await core.ExecuteScriptAsync("void startConnection()");
+ }catch(Exception ex){Fail(ex.Message);}
+ };
  core.Navigate(home);
  }
  [STAThread]static void Main(string[] args){
  bool check=args.Contains("--check"),first;
  using(var mutex=new System.Threading.Mutex(true,"Local\\IncottTwoProDesktop"+check,out first)){
  if(!first){MessageBox.Show("客户端已在运行，请从任务栏打开。");return;}
- new Application().Run(new Client(check));
+ var client=new Client(check);try{new Application().Run(client);}finally{if(client.store!=null)client.store.Cleanup();}
  }}
 }
