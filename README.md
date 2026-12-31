@@ -4,7 +4,7 @@
 
 通过 2.4 GHz 接收器调整 DPI、回报率、灯光和按键，直接将宏写入鼠标，退出客户端后仍可使用。
 
-[下载 0.1.3 便携版](https://github.com/laowudsj/IncottTwoPro-Desktop/releases/download/v0.1.3/IncottTwoPro-0.1.3-win-x64.zip) · [发行记录](https://github.com/laowudsj/IncottTwoPro-Desktop/releases) · [免责声明](DISCLAIMER.md) · [反馈问题](https://github.com/laowudsj/IncottTwoPro-Desktop/issues)
+[下载 0.1.3 便携版](https://github.com/Ccsix7/IncottTwoPro-Desktop/releases/download/v0.1.3/IncottTwoPro-0.1.3-win-x64.zip) · [发行记录](https://github.com/Ccsix7/IncottTwoPro-Desktop/releases) · [免责声明](DISCLAIMER.md) · [反馈问题](https://github.com/Ccsix7/IncottTwoPro-Desktop/issues)
 
 > **厂商免责声明**　本声明由社区维护者发布。本软件与因科特（Incott）无隶属关系，未经厂商认证或背书。请向本项目反馈软件问题，保修与售后以适用法律及厂商正式条款为准。[查看完整声明](DISCLAIMER.md#厂商免责声明)
 
