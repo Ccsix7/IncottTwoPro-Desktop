@@ -1,26 +1,40 @@
 ﻿'use strict';
 (()=>{
 const modal=document.createElement('dialog');modal.id='macroDialog';
+modal.setAttribute('aria-labelledby','studioTitle');
 modal.innerHTML=`
-<div class="ghNav"><button id="dismiss" title="返回，保留草稿" aria-label="返回"><svg viewBox="0 0 24 24"><path d="M21 12H3M10 5l-7 7 7 7"/></svg></button><select id="slot" aria-label="宏编号"></select><span id="total"></span></div>
-<div class="ghHeader">
- <div><input id="macroName" maxlength="22" aria-label="宏名称" placeholder="输入宏名称">
- <div class="types"><span>宏类型</span><div id="typeIcons"></div><input id="repeats" type="number" min="1" max="253" aria-label="执行次数"></div>
- <div id="typeHint"></div></div>
- <div class="ghOptions">
- <label><input id="standard" type="checkbox">使用标准延迟<input type="number" min="0" max="65535" id="delayValue" aria-label="标准延迟毫秒">毫秒</label>
- <div id="delayHint"></div>
- <label class="colorPick"><input type="color" id="macroColor" aria-label="宏颜色">宏颜色</label>
+<div class="studioTop">
+ <svg viewBox="0 0 32 32" aria-hidden="true"><path d="M2 16h6l4-11 7 22 5-11h6" stroke-width="3"/></svg>
+ <h2 id="studioTitle">宏编辑器</h2>
+ <select id="slot" aria-label="宏编号"></select>
+ <button id="dismiss" title="关闭并保留草稿" aria-label="关闭并保留草稿"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6 6 18"/></svg></button>
+</div>
+<div class="studioBody">
+ <div class="track">
+  <div class="trackTools"><button id="record">开始录制</button>
+   <button id="undo"><svg viewBox="0 0 24 24"><path d="M9 4 3 10l6 6M3 10h11a6 6 0 0 1 0 12"/></svg>撤销一组</button>
+   <button id="clearSteps">清空</button>
+  </div>
+  <div id="capture" tabindex="0" hidden></div>
+  <div class="trackHead"><span>动作序列</span><span id="total"></span></div>
+  <div id="timeline" aria-label="动作序列，右键可插入鼠标动作"></div>
+  <div id="insertBar" hidden><strong id="groupName"></strong>
+   <select id="insertPlace" aria-label="插入位置"><option value="after">组后插入</option><option value="before">组前插入</option><option value="inside">按住期间插入</option></select>
+   <button id="insertLeft">左键</button><button id="insertRight">右键</button><button id="unselect">取消选择</button>
+  </div>
+  <div id="editMsg" role="status"></div>
+ </div>
+ <div class="studioPrefs">
+  <label for="macroName">宏名称</label>
+  <div class="nameBox"><input type="color" id="macroColor" aria-label="宏颜色" title="宏颜色"><input id="macroName" maxlength="22" placeholder="输入宏名称"></div>
+  <div class="playTitle">播放方式<label>次数<input id="repeats" type="number" min="1" max="253" aria-label="执行次数"></label></div>
+  <div id="typeIcons"></div><div id="typeHint"></div>
+  <label class="delayToggle"><input id="standard" type="checkbox">使用标准延迟</label>
+  <label class="delayLine">动作间隔<input type="number" min="0" max="65535" id="delayValue" aria-label="标准延迟毫秒">毫秒</label>
+  <div id="delayHint"></div>
  </div>
 </div>
-<div id="capture" tabindex="0" hidden></div>
-<div id="sequenceWrap"><div id="timeline"></div></div>
-<div id="insertBar" hidden><strong id="groupName"></strong>
-<select id="insertPlace" aria-label="插入位置"><option value="after">组后插入</option><option value="before">组前插入</option><option value="inside">按住期间插入</option></select>
-<button id="insertLeft">鼠标左键</button><button id="insertRight">鼠标右键</button><button id="unselect">取消选择</button></div>
-<div id="editMsg" role="status"></div>
-<div class="ghTools"><button id="record">开始录制</button><button id="undo">撤销一组</button><button id="clearSteps">清空</button></div>
-<div class="ghFooter"><button id="resetEdit">重置</button><button id="saveEdit">完成编辑</button></div>
+<div class="studioFoot"><button id="resetEdit" title="还原到本次编辑前的状态">重置</button><span>完成后，在按键旁点「保存到鼠标」</span><button id="saveEdit" class="primary">完成编辑</button></div>
 `;
 document.body.append(modal);
 const q=s=>document.querySelector(s),sel=q('#slot'),cap=q('#capture'),timeline=q('#timeline'),msg=q('#macroMsg'),rec=q('#record');
@@ -37,10 +51,10 @@ sets.forEach((_,i)=>sel.add(new Option(label(i),i)));
 function changed(){dirty=true;msg.textContent='尚未写入鼠标'}
 
 const modeOf=b=>b.mode??(b.loop?1:0);
-const defaults=()=>({name:'',color:'#800d1c',standard:false,delay:25,mode:0,count:3});
+const defaults=()=>({name:'',color:'#31c9fc',standard:false,delay:25,mode:0,count:3});
 let meta=Array.from({length:8},defaults),context=null,baseline=null;
 const pref=()=>meta[sel.selectedIndex],names=['执行一遍','按住循环，松开停止','旧模式，请重新选择','执行指定次数'];
-const modePaths=['M2 12h20m-7-7 7 7-7 7','M4 12a8 8 0 1 1 8 8m3-3-3 3 3 3','M8 5h8a7 7 0 0 1 0 14H8a7 7 0 0 1 0-14M16 9a3 3 0 1 0 .01 0','M3 4h10v12H3zM13 8h4v11H8v-3m9-5h4v11h-8v-3'];
+const modePaths=['M6 4v16l12-8zM21 4v16','M3 10V8a4 4 0 0 1 4-4h12l-3-3m3 3-3 3M21 14v2a4 4 0 0 1-4 4H5l3 3m-3-3 3-3',null,'M9 3 6 21M18 3l-3 18M3 9h18M2 15h18'];
 function targetMode(){return context?.id===sel.selectedIndex+1?context:pref()}
 function showType(){
  const b=targetMode(),m=modeOf(b);
@@ -50,7 +64,7 @@ function showType(){
 }
 modePaths.forEach((path,i)=>{
  if(i===2)return;const btn=document.createElement('button');btn.dataset.mode=i;btn.title=names[i];btn.setAttribute('aria-label',names[i]);
- btn.innerHTML='<svg viewBox="0 0 24 24"><path d="'+path+'"/></svg>';
+ btn.innerHTML='<svg viewBox="0 0 24 24"><path d="'+path+'"/></svg>'+['执行一遍','按住循环','','指定次数'][i];
  btn.onclick=()=>{const b=targetMode();b.mode=i;b.loop=i===1;b.count=b.count||3;changed();showType()};
  q('#typeIcons').append(btn);
 });
@@ -243,8 +257,9 @@ function summary(){q('#total').textContent=pairs.length+' 组 · '+seq().length+
 function glyph(k){
  const icon=document.createElement('span');icon.className='deviceIcon';icon.setAttribute('aria-hidden','true');
  if([1,2,4].includes(k)){
- const fill=k===1?'M4 18v-3Q4 5 15 4v14Z':k===2?'M28 18v-3Q28 5 17 4v14Z':'M14 8h4v8h-4z';
- icon.innerHTML='<svg viewBox="0 0 32 44"><rect x="3" y="2" width="26" height="40" rx="13" fill="#000" stroke="currentColor" stroke-width="2"/><path d="'+fill+'" fill="currentColor" stroke="none"/><path d="M3 19h26M16 2v17" stroke="currentColor"/><rect x="13.5" y="7.5" width="5" height="9" rx="2.5" fill="'+(k===4?'currentColor':'#000')+'" stroke="currentColor"/></svg>';
+ const part=k===1?'M5 16V9l5-5h3v12Z':k===2?'M27 16V9l-5-5h-3v12Z':'M14 6h4v10h-4Z';
+ icon.innerHTML='<svg viewBox="0 0 32 38"><path d="M3 9 10 2h12l7 7v18l-7 9H10l-7-9ZM3 18h26M16 2v16" stroke-width="2"/><path d="'+part+'" fill="currentColor"/><path d="m12 26 4 3 4-3"/></svg>';
+ const side=document.createElement('small');side.textContent=({1:'左',2:'右',4:'中'})[k];icon.append(side);
  }else{
  const text=({8:'⌫',9:'Tab',13:'↵',16:'Shift',17:'Ctrl',18:'Alt',20:'Caps',32:'空格',33:'PgUp',34:'PgDn',35:'End',36:'Home',37:'←',38:'↑',39:'→',40:'↓',45:'Ins',46:'Del'})[k]||keys[k].replace(/^(键盘 |功能键 |小键盘)/,'');
  const key=document.createElement('span');key.className='keyCap';key.textContent=text;
@@ -253,11 +268,7 @@ function glyph(k){
  return icon;
 }
 function append(s,i){
- const joined=false;
- const unit=joined?timeline.lastElementChild:document.createElement('div');
- if(!joined){unit.className='unit';timeline.append(unit)}
- const block=joined?unit.lastElementChild:document.createElement('div');
- if(!joined)block.className='eventPair';
+ const unit=document.createElement('div');unit.className='unit';timeline.append(unit);
  if(i){
  const gap=document.createElement('label');gap.className='duration';
  const input=document.createElement('input'),unitText=document.createElement('span');
@@ -267,17 +278,21 @@ function append(s,i){
  input.onfocus=()=>{input.value=s.ms;unitText.textContent='毫秒';input.style.width=Math.max(40,String(s.ms).length*10+6)+'px';input.select()};
  input.oninput=()=>{s.ms=Math.min(65535,Math.max(0,Math.round(+input.value||0)));changed();summary()};
  input.onblur=format;input.onkeydown=e=>{if(e.key==='Enter')input.blur()};
- gap.title='点击编辑毫秒数';gap.append(input,unitText);(joined?block:unit).append(gap);
+ gap.title=pref().standard?'当前使用标准延迟':'与上一步的间隔，点击编辑毫秒数';gap.append(input,unitText);unit.append(gap);
  }
  const row=document.createElement('div');row.className='actionStep '+(s.down?'isDown':'isUp');
  const tag=document.createElement('b');tag.className=s.down?'press':'release';
  tag.innerHTML='<svg viewBox="0 0 16 16"><path d="M8 2v12M3 9l5 5 5-5"/></svg>'+(s.down?'按下':'松开');
- const name=document.createElement('strong');name.textContent=keys[s.k];
  row.title=keys[s.k]+' · '+(s.down?'按下':'松开');
- row.append(glyph(s.k),name,tag);mark(row,s,i);block.append(row);if(!joined)unit.append(block);
+ row.append(glyph(s.k),tag);mark(row,s,i);unit.append(row);
 }
 function render(){
  timeline.replaceChildren();pairs=[];pendingKeys.clear();choose(null);place.value="after";seq().forEach(append);
+ if(!seq().length){
+  const empty=document.createElement('div');empty.className='trackEmpty';
+  empty.innerHTML='<svg viewBox="0 0 90 48"><path d="M1 24h15m6-9v18m8-25v32m8-21v10m8-16v22m8-31v40m8-31v22m8-15v8m6-4h13" stroke-width="3"/></svg><b>'+(recording?'等待输入':'还没有动作')+'</b><span>'+(recording?'在上方录制区按键或点击鼠标':'开始录制，或右键添加鼠标动作')+'</span>';
+  timeline.append(empty);
+ }
  if(!recording)timeline.append(addBtn);
  summary();q('#undo').disabled=q('#clearSteps').disabled=!seq().length||recording;
 }

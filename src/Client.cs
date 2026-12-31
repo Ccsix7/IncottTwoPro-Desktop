@@ -18,7 +18,7 @@ class Client:Window {
  public Client(bool check){
  Background=System.Windows.Media.Brushes.Black;
  SourceInitialized+=delegate{var hwnd=new System.Windows.Interop.WindowInteropHelper(this).Handle;int dark=1,color=0x10100d;DwmSetWindowAttribute(hwnd,20,ref dark,4);DwmSetWindowAttribute(hwnd,35,ref color,4);};
- test=check;Title="因科特 Two Pro  ·  鼠标控制台 0.1.2（非官方）";Width=1170;Height=800;MinWidth=820;MinHeight=610;
+ test=check;Title="因科特 Two Pro  ·  鼠标控制台 0.1.3（非官方）";Width=1170;Height=800;MinWidth=820;MinHeight=610;
  WindowStartupLocation=WindowStartupLocation.CenterScreen;Content=web;
  if(test||inspect){ShowInTaskbar=false;Opacity=0;}
  Loaded+=async delegate{try{await Start();}catch(Exception ex){Fail(ex.ToString());}};

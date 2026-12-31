@@ -1,10 +1,10 @@
 # Incott Two Pro Desktop
 
-**因科特 Two Pro 非官方鼠标控制台 · 0.1.2 · Windows x64**
+**因科特 Two Pro 非官方鼠标控制台 · 0.1.3 · Windows x64**
 
 通过 2.4 GHz 接收器调整 DPI、回报率、灯光和按键，直接将宏写入鼠标，退出客户端后仍可使用。
 
-[下载 0.1.2 便携版](https://github.com/laowudsj/IncottTwoPro-Desktop/releases/download/v0.1.2/IncottTwoPro-0.1.2-win-x64.zip) · [发行记录](https://github.com/laowudsj/IncottTwoPro-Desktop/releases) · [免责声明](DISCLAIMER.md) · [反馈问题](https://github.com/laowudsj/IncottTwoPro-Desktop/issues)
+[下载 0.1.3 便携版](https://github.com/laowudsj/IncottTwoPro-Desktop/releases/download/v0.1.3/IncottTwoPro-0.1.3-win-x64.zip) · [发行记录](https://github.com/laowudsj/IncottTwoPro-Desktop/releases) · [免责声明](DISCLAIMER.md) · [反馈问题](https://github.com/laowudsj/IncottTwoPro-Desktop/issues)
 
 > **厂商免责声明**　本声明由社区维护者发布。本软件与因科特（Incott）无隶属关系，未经厂商认证或背书。请向本项目反馈软件问题，保修与售后以适用法律及厂商正式条款为准。[查看完整声明](DISCLAIMER.md#厂商免责声明)
 
@@ -61,4 +61,4 @@
 
 宏记录格式参考 [Raj Singh Chauhan 的 redragon-mouse-linux](https://github.com/rajchauhan28/redragon-mouse-linux/blob/d22aacbfed4b3dd069a9db358202bff12a084a37/PROTOCOL.md)（[MIT](MIT-reference.txt)）。0207 的按住循环采用实测值 0xFE，其他型号的重复模式不能直接套用。WebView2 组件见 [许可](WebView2-LICENSE.txt) 和 [第三方声明](WebView2-NOTICE.txt)。产品名称、商标和上游鼠标图片归各自权利人所有。
 
-公开版 0.1.2 修改日期为 2026-12-31。对上游的修改包括界面、输入处理、设备配置和 Windows 桌面构建，详细变更以本仓库源码为准。
+公开版 0.1.3 修改日期为 2026-12-31。对上游的修改包括界面、输入处理、设备配置和 Windows 桌面构建，详细变更以本仓库源码为准。
