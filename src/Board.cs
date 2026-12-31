@@ -1,5 +1,4 @@
 ﻿using System;
-using System.IO;
 using System.Linq;
 using System.Text;
 using System.Threading;
@@ -40,20 +39,30 @@ class Board {
  b[b.Length-4]=Sum(b,31);byte[] name=Encoding.Unicode.GetBytes("INCOTT-"+repeat);
  b[0]=(byte)name.Length;name.CopyTo(b,1);return b;
  }
+ readonly Func<string,bool> confirmLegacy;
  readonly Receiver hid;
- readonly string folder;
  readonly BlockingCollection<byte[]> replies=new BlockingCollection<byte[]>();
- public Board(Receiver h,string root){hid=h;folder=Path.Combine(root,"板载宏备份");}
+ public Board(Receiver h,Func<string,bool> confirm=null){confirmLegacy=confirm;hid=h;}
  public void Receive(byte[] b){if(b[1]!=10)replies.Add(b);}
  int profile,slot,key,addr;
- byte[] Ask(int cmd,int address=0,byte[] data=null){
+ public byte[] Mapping {get;private set;}
+ // Keep every byte that might be overwritten, and the old record for validation.
+ byte[] ReadRecord(int length){
+  var head=Read(addr,40);
+  int n=head[31]>68?384:Math.Max(40,Math.Max(length,Length(head)));
+  if(n==40)return head;
+  var data=new byte[n];head.CopyTo(data,0);
+  for(int i=40;i<n;i+=10){int offset=Math.Min(i,n-10);Ask(8,addr+offset).CopyTo(data,offset);}
+  return data;
+ }
+ byte[] Ask(int cmd,int address=0,byte[] data=null,bool restoring=false){
  var f=new byte[17];f[0]=8;f[1]=(byte)cmd;f[3]=(byte)(address>>8);f[4]=(byte)address;
  if(cmd==8)f[5]=10;
  else if(cmd==7){f[5]=(byte)data.Length;data.CopyTo(f,6);}
  else if(cmd==1){f[5]=8;var rnd=new Random();for(int i=6;i<10;i++)f[i]=(byte)rnd.Next(1,101);}
  else Require(cmd==14||cmd==3,"无效请求");
  f[16]=Sum(f,0);Thread.Sleep(cmd==7?25:15);
- hid.Send(f,false,cmd==7?slot:-1).GetAwaiter().GetResult();
+ hid.Send(f,false,cmd==7?slot:-1,restoring).GetAwaiter().GetResult();
  byte[] b;
  while(replies.TryTake(out b,1500)){
  if(b[1]!=cmd||b[3]!=f[3]||b[4]!=f[4])continue;
@@ -68,21 +77,36 @@ class Board {
  var bytes=new byte[n];for(int i=0;i<n;i+=10){int offset=Math.Min(i,n-10);Ask(8,start+offset).CopyTo(bytes,offset);}
  return bytes;
  }
- void WriteKey(byte[] data){
- Same();Ask(7,key,data);Thread.Sleep(420);Same();
- Require(Ask(8,key).Take(4).SequenceEqual(data),"按键读回不一致");
+ void WriteKey(byte[] data,bool restoring=false){
+ Same();Ask(7,key,data,restoring);Thread.Sleep(420);Same();
+
  }
  void WriteBody(byte[] data){
  Same();
  for(int i=0;i<data.Length;i+=10)Ask(7,addr+i,data.Skip(i).Take(10).ToArray());
  Thread.Sleep(680);Same();
- Require(Read(addr,data.Length).SequenceEqual(data),"宏内容读回不一致");
+
  }
  static byte[] Empty(){var b=new byte[36];b[32]=85;return b;}
  static int Length(byte[] b){return 36+5*b[31];}
  static bool Owned(byte[] b,int profile){
  if(b[31]<1||b[31]>68||b[0]>30||b[0]%2!=0)return false;
  return Encoding.Unicode.GetString(b,1,b[0])=="INCOTT-"+(profile+1)&&Sum(b.Take(Length(b)-3).ToArray(),31)==0;
+ }
+ // Numeric names and paired mouse/keyboard events from the original 0207 software.
+ static bool Legacy(byte[] b){
+  if(b.Length<40||b[0]!=2||b[1]<49||b[1]>57||b.Skip(2).Take(29).Any(x=>x!=0))return false;
+  if(b[31]<2||b[31]>68||Sum(b.Take(Length(b)-3).ToArray(),31)!=0)return false;
+  if(b.Skip(Length(b)-3).Take(3).Any(x=>x!=0))return false;
+  var held=new System.Collections.Generic.HashSet<int>();
+  for(int j=32;j<32+5*b[31];j+=5){
+   int kind=b[j]&63,action=b[j]>>6,k=b[j+1];
+   if(b[j+2]!=0||(action!=1&&action!=2))return false;
+   if(!(kind==4&&(k==1||k==2||k==4)||kind==1&&k>=4&&k<=115))return false;
+   int code=kind*256+k;
+   if(!(action==2?held.Add(code):held.Remove(code)))return false;
+  }
+  return held.Count==0;
  }
  static bool Vacant(byte[] b){return b.All(x=>x==255)||b.Take(36).SequenceEqual(Empty());}
  public static int Repeat(Binding b){
@@ -99,43 +123,54 @@ class Board {
  if(!req.remove){
  req.library.Check();var binding=req.library.profiles[profile][req.button];
  Require(binding.id>0,"请先为该按键选择宏");
- int repeat=Repeat(binding);var seq=req.library.Resolve(binding.id);
+ int repeat=Repeat(binding);var seq=req.library.Resolve(binding.id,profile);
  Require(!seq.Any(s=>s.k==4&&slot==2),"不能用滚轮中键触发包含中键的宏");
  body=Encode(seq,profile+1);next=Map(6,slot,repeat);
  }
  Require(Ask(3)[0]==1,"请移动鼠标唤醒后重试");
  var id=Ask(1);Require(id[4]==2&&id[5]==7,"仅支持 0207 无线版");Same();
- var cfg=Read(0,190);var before=Read(addr,384);Same();
- var old=cfg.Skip(key).Take(4).ToArray();
+ var cfg=Read(96,64);var before=ReadRecord(body.Length);Same();
+ var old=cfg.Skip(key-96).Take(4).ToArray();
  bool owned=Owned(before,profile),vacant=Vacant(before);
  bool mapped=old[0]==6&&old[1]==slot&&Sum(old,0)==0;
- Require((owned||vacant)&&(old.SequenceEqual(normal)||(mapped&&owned)),"该键或宏槽已有其他映射，请保留原设置。每个物理键的宏槽可能跨配置共用。");
- Require(!req.remove||owned,"此键没有本客户端写入的板载宏");
- Require(Ask(8,key).Take(4).SequenceEqual(old)&&Read(addr,40).SequenceEqual(before.Take(40)),"读取期间数据变化");
- if(next.SequenceEqual(old)&&body.SequenceEqual(before.Take(body.Length)))return "已核对，鼠标中的内容相同";
- Directory.CreateDirectory(folder);
- string path=Path.Combine(folder,DateTime.Now.ToString("yyyyMMdd-HHmmss-fff")+"-P"+(profile+1)+"-K"+slot);
- File.WriteAllBytes(path+".bin",cfg);File.WriteAllBytes(path+".dat",before);
- Require(File.ReadAllBytes(path+".bin").SequenceEqual(cfg)&&File.ReadAllBytes(path+".dat").SequenceEqual(before),"备份失败");
+ bool legacy=Legacy(before);
+ Require((owned||vacant||legacy)&&(old.SequenceEqual(normal)||(mapped&&(owned||legacy))),
+  "该键或宏槽已有其他映射，内容无法确认，已保留原设置。");
+ Require(!Enumerable.Range(0,16).Any(i=>i!=slot&&cfg[4*i]==6&&cfg[4*i+1]==slot),
+  "当前配置有其他按键引用该宏槽，已取消写入。");
+ Require(!req.remove||mapped&&(owned||legacy),"当前按键没有可恢复的板载宏");
+ if(legacy){
+  var keyName=new[]{"后侧键","前侧键","滚轮中键"}[req.button];
+  var text="配置 #"+(profile+1)+" · "+keyName+"\n\n检测到旧宏「"+(char)before[1]+"」，共 "+before[31]+" 个动作，"+
+   (mapped?"当前已绑定。":"当前未绑定。")+"\n不创建备份，将直接"+(req.remove?"恢复原键并清除此槽。":"用本次编辑替换此槽。")+
+   "\n\n是否继续？";
+  Require(confirmLegacy!=null&&confirmLegacy(text),"已取消替换，原宏未改动");
+  Require(Ask(3)[0]==1,"鼠标已休眠，请唤醒后重试");
+  Same();
+  Require(Read(96,64).SequenceEqual(cfg)&&Read(addr,before.Length).SequenceEqual(before),"确认期间设备内容变化，已取消");
+ }
+ Same();
+ Mapping=next;
+ bool sameBody=body.SequenceEqual(before.Take(body.Length));
+ if(next.SequenceEqual(old)&&sameBody)return "设置没有变化，无需写入";
  bool touched=false;
  try{
- if(mapped)WriteKey(normal);
- touched=true;WriteBody(body);
- var expected=(byte[])before.Clone();body.CopyTo(expected,0);
- Require(Read(addr,384).SequenceEqual(expected),"宏槽核对失败");
+ if(!sameBody){
+  if(mapped)WriteKey(normal);
+  touched=true;WriteBody(body);
+ }
  if(!req.remove)WriteKey(next);
- var final=(byte[])cfg.Clone();next.CopyTo(final,key);
- Require(Read(0,190).SequenceEqual(final),"配置核对失败");Same();
- return req.remove?"已恢复原按键，板载宏已清除":"已保存到鼠标并读回核对，可退出客户端";
+ else if(sameBody)WriteKey(normal);
+ return req.remove?"接收器已应答，已发送恢复原键指令":"接收器已应答，未读回核对";
  }catch(Exception ex){
  try{
  Same();var now=Ask(8,key).Take(4);
  Require(now.SequenceEqual(normal)||now.SequenceEqual(old)||now.SequenceEqual(next),"映射发生变化");
  if(!now.SequenceEqual(normal))WriteKey(normal);
- if(touched)WriteBody(owned?before.Take(Length(before)).ToArray():Empty());
- if(mapped)WriteKey(old);
- Require(Read(0,190).SequenceEqual(cfg),"恢复未确认");
- }catch(Exception failure){throw new Exception(ex.Message+"。恢复未确认，请重新读取。"+failure.Message+"，备份 "+path);}
+ if(touched)WriteBody(before);
+ if(mapped)WriteKey(old,true);
+ Require(Read(96,64).SequenceEqual(cfg)&&(!touched||Read(addr,before.Length).SequenceEqual(before)),"恢复未确认");Same();
+ }catch(Exception failure){throw new Exception(ex.Message+"。恢复未确认，请重新读取。"+failure.Message);}
  throw new Exception(ex.Message+"，已恢复原按键");
  }
  }

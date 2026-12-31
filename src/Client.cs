@@ -13,25 +13,26 @@ class Client:Window {
  JavaScriptSerializer json=new JavaScriptSerializer();
  string root=AppDomain.CurrentDomain.BaseDirectory;
  const string home="https://incott.local/index.html";
- bool test,leaving;Board board; ProfileStore store; bool inspect=Environment.GetCommandLineArgs().Contains("--settings-check");
+ bool test,leaving,closingUI,checkStarted;Board board; ProfileStore store; bool inspect=Environment.GetCommandLineArgs().Contains("--settings-check");
  [System.Runtime.InteropServices.DllImport("dwmapi.dll")]static extern int DwmSetWindowAttribute(IntPtr h,int attr,ref int value,int size);
  public Client(bool check){
  Background=System.Windows.Media.Brushes.Black;
  SourceInitialized+=delegate{var hwnd=new System.Windows.Interop.WindowInteropHelper(this).Handle;int dark=1,color=0x10100d;DwmSetWindowAttribute(hwnd,20,ref dark,4);DwmSetWindowAttribute(hwnd,35,ref color,4);};
- test=check;Title="因科特 Two Pro  ·  鼠标控制台 0.1.3（非官方）";Width=1170;Height=800;MinWidth=820;MinHeight=610;
+ test=check;Title="因科特 Two Pro  ·  鼠标控制台 0.2（非官方）";Width=1170;Height=800;MinWidth=820;MinHeight=610;
  WindowStartupLocation=WindowStartupLocation.CenterScreen;Content=web;
  if(test||inspect){ShowInTaskbar=false;Opacity=0;}
  Loaded+=async delegate{try{await Start();}catch(Exception ex){Fail(ex.ToString());}};
  Closing+=async(o,e)=>{if(board!=null||leaving){e.Cancel=true;return;}if(store==null||store.Browser==null)return;
- e.Cancel=true;leaving=true;Hide();hid.Dispose();web.Dispose();
+ e.Cancel=true;leaving=true;closingUI=true;Hide();hid.Dispose();web.Dispose();
  var owner=store;await Task.Yield();await Task.Run(()=>owner.Cleanup());store=null;leaving=false;Close();};
  Closed+=delegate{if(store!=null){hid.Dispose();web.Dispose();}};
  }
  void Fail(string msg){
+ if(closingUI)return;
  if(test||inspect)File.WriteAllText(Path.Combine(root,"check.log"),msg);
  else MessageBox.Show(msg,"启动出错");Close();
  }
- void Post(object o){if(web.CoreWebView2!=null)core.PostWebMessageAsJson(json.Serialize(o));}
+ void Post(object o){if(!closingUI&&web.CoreWebView2!=null)core.PostWebMessageAsJson(json.Serialize(o));}
  async Task Start(){
  store=new ProfileStore(root,test);
  var env=await CoreWebView2Environment.CreateAsync(null,store.Folder);
@@ -49,7 +50,7 @@ class Client:Window {
  string name=url.StartsWith("https://incott.local/")?new Uri(url).AbsolutePath.TrimStart('/'):"";
  var asm=Assembly.GetExecutingAssembly();
  if(!asm.GetManifestResourceNames().Contains(name)){e.Response=env.CreateWebResourceResponse(null,404,"Missing","");return;}
- string mime=name.EndsWith(".png")?"image/png":name.EndsWith(".js")?"text/javascript":name.EndsWith(".css")?"text/css":"text/html";
+ string mime=name.EndsWith(".woff2")?"font/woff2":name.EndsWith(".png")?"image/png":name.EndsWith(".js")?"text/javascript":name.EndsWith(".css")?"text/css":"text/html";
  var ms=new MemoryStream();using(var s=asm.GetManifestResourceStream(name))s.CopyTo(ms);ms.Position=0;
  e.Response=env.CreateWebResourceResponse(ms,200,"OK","Content-Type: "+mime+"\r\nCache-Control: no-store\r\nContent-Security-Policy: default-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' blob: data:; connect-src 'none'; frame-src 'none'; object-src 'none'");
  };
@@ -68,8 +69,9 @@ class Client:Window {
  if(test||inspect)throw new Exception("测试模式禁止改动");
  var request=json.ConvertToType<BoardRequest>(msg.data);
 
- var operation=board=new Board(hid,root);
- try{value=await Task.Run(()=>operation.Run(request));}finally{board=null;}
+ var operation=board=new Board(hid,text=>Dispatcher.Invoke<bool>(()=>
+  MessageBox.Show(this,text,"确认处理旧板载宏",MessageBoxButton.YesNo,MessageBoxImage.Warning,MessageBoxResult.No)==MessageBoxResult.Yes));
+ try{var textResult=await Task.Run(()=>operation.Run(request));value=new{message=textResult,mapping=operation.Mapping.Select(x=>(int)x).ToArray()};}finally{board=null;}
  break;
  case "open":hid.Open();break;
  case "close":hid.Dispose();break;
@@ -94,11 +96,16 @@ class Client:Window {
  }catch(Exception ex){Post(new{id=id,error=ex.Message});}
  };
  if(test)core.NavigationCompleted+=async(o,e)=>{
+ if(closingUI||checkStarted||!e.IsSuccess||core.Source!=home)return;checkStarted=true;
  try{
- await Task.Delay(350);
+ await Task.Delay(350);if(closingUI)return;
  var first=await core.ExecuteScriptAsync("document.querySelector('[data-group=restore]').click();document.querySelector('#openMacro').click();document.querySelectorAll('.bindLine').length");
- await Task.Delay(200);await core.ExecuteScriptAsync("document.querySelector('dialog').close();document.querySelector('#connect').click()");
- await Task.Delay(2200);for(int retry=0;retry<18;retry++){if(await core.ExecuteScriptAsync("document.getElementById('status').innerText.includes('鼠标未就绪')")!="true")break;await core.ExecuteScriptAsync("document.getElementById('read').click()");await Task.Delay(2500);}
+ await Task.Delay(200);if(closingUI)return;await core.ExecuteScriptAsync("document.querySelector('dialog').close();document.querySelector('#connect').click()");
+ for(int retry=0;retry<48;retry++){
+  await Task.Delay(250);if(closingUI)return;
+  if(await core.ExecuteScriptAsync("!busy && !!snapshot")=="true")break;
+ }
+ if(closingUI)return;
  var result=await core.ExecuteScriptAsync("[document.querySelector('#status').innerText,document.querySelector('#sensor').innerText,document.querySelector('#access').textContent,document.querySelector('#log').textContent.slice(-160),document.querySelector('#connection').textContent]");
  Fail(first+" "+result);
  }catch(Exception ex){Fail(ex.ToString());}

@@ -48,14 +48,14 @@ class Receiver:IDisposable {
  }}catch(Exception){}
  if(rx==f){Dispose();Lost();}
  }
- public async Task Send(byte[] frame,bool test,int boardSlot=-1){
+ public async Task Send(byte[] frame,bool test,int boardSlot=-1,bool restoring=false){
  if(tx==null||frame.Length!=17||frame[0]!=8||(frame.Sum(x=>(int)x)&255)!=85)throw new Exception("无效设备或帧");
  int cmd=frame[1];
  bool update=cmd==7||cmd==16;
  if(update&&(!verified||test))throw new Exception("设备身份未确认，已阻止写入");
  if(cmd==7&&boardSlot>=0){
  int addr=frame[3]*256+frame[4],n=frame[5],offset=addr-(0x300+384*boardSlot);
- bool key=addr==96+4*boardSlot&&n==4&&((frame[6]==6&&frame[7]==boardSlot&&frame[8]>0&&frame[8]<=254)||(frame[6]==1&&frame[7]==(1<<boardSlot)&&frame[8]==0))&&(frame.Skip(6).Take(4).Sum(x=>(int)x)&255)==85;
+ bool key=addr==96+4*boardSlot&&n==4&&((frame[6]==6&&frame[7]==boardSlot&&frame[8]>0&&(frame[8]<=254||restoring))||(frame[6]==1&&frame[7]==(1<<boardSlot)&&frame[8]==0))&&(frame.Skip(6).Take(4).Sum(x=>(int)x)&255)==85;
  if(boardSlot<2||boardSlot>4||!(key||(offset>=0&&offset%10==0&&n>0&&n<=10&&offset+n<=384)))throw new Exception("超出板载宏范围");
  }else if(cmd==7&&(!(new[]{2,4,7}).Contains((int)frame[5])||frame[3]!=0||frame[4]+frame[5]>181))throw new Exception("参数越界");
  if(cmd==16&&frame[6]>3)throw new Exception("配置编号无效");

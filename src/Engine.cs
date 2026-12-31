@@ -5,12 +5,19 @@ using System.Collections.Generic;
 class Step{public int k{get;set;} public bool down{get;set;} public int ms{get;set;}}
 class Binding{public int id{get;set;}public bool loop{get;set;}public int? mode{get;set;}public int count{get;set;}}
 class MacroMeta{public string name{get;set;} public string color{get;set;} public bool standard{get;set;}public int delay{get;set;}public int mode{get;set;}public int count{get;set;}}
-class Library{
+class MacroBank {
  public MacroMeta[] meta{get;set;}
- public Step[] Resolve(int id){
+ public Step[][] macros{get;set;}
+}
+class Library{
+ public MacroBank[] banks{get;set;}
+ public MacroMeta[] meta{get;set;}
+ public Step[] Resolve(int id,int profile){
  if(id==0)return new Step[0];
- var a=macros[id-1];if(meta==null||!meta[id-1].standard)return a;
- return a.Select((s,i)=>new Step{k=s.k,down=s.down,ms=i==0?0:meta[id-1].delay}).ToArray();
+ var a=(banks==null?macros:banks[profile].macros)[id-1];
+ var options=banks==null?meta:banks[profile].meta;
+ if(options==null||!options[id-1].standard)return a;
+ return a.Select((s,i)=>new Step{k=s.k,down=s.down,ms=i==0?0:options[id-1].delay}).ToArray();
  }
  public Step[][] macros{get;set;}
  public Binding[][] profiles{get;set;}
@@ -18,6 +25,10 @@ class Library{
  if(macros.Length!=8||profiles.Length!=4)throw new Exception("宏配置格式错误");
  if(meta!=null&&(meta.Length!=8||meta.Any(x=>x==null||x.delay<0||x.delay>600000||x.mode<0||x.mode>3||x.count<1||x.count>9999)))throw new Exception("宏参数无效");
  Engine.Validate(macros);
+ if(banks!=null){
+  if(banks.Length!=4||banks.Any(b=>b==null||b.meta==null))throw new Exception("宏库不完整");
+  foreach(var bank in banks)new Library{macros=bank.macros,meta=bank.meta,profiles=profiles}.Check();
+ }
  foreach(var p in profiles)if(p.Length!=3||p.Any(x=>x.id<0||x.id>8||x.mode<0||x.mode>3||(x.mode==3&&(x.count<1||x.count>9999))))throw new Exception("按键绑定错误");
  }
 }

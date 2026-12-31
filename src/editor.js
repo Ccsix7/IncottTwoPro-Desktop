@@ -353,10 +353,12 @@ const editor = (() => {
     link.onclick = () => document.querySelector(`[data-group="${link.dataset.link}"]`).click();
   }
   for (let i=0; i<4; i++) profiles.add(new Option(`#${i+1}`,i));
-  byId('switch').onclick = () => {
+  profiles.onchange = async () => {
     const target = +profiles.value;
     if (target === profile) return note('已经是当前配置。');
-    submit({ profile:target, summary:`切换配置文件：#${profile+1} → #${target+1}` });
+    if (!writable || !submit) return;
+    await submit({ profile:target, summary:`切换配置文件：#${profile+1} → #${target+1}` });
+    if(profile!==null)profiles.value=profile;
   };
   function load(data, index, onSubmit) {
     if (profile !== index || !data) {
@@ -372,7 +374,7 @@ const editor = (() => {
     render();
   }
   function lock(busy) {
-    profiles.disabled=busy; byId('editor').disabled = byId('switch').disabled = busy || !writable;
+    profiles.disabled=byId('editor').disabled=busy || !writable;
     byId('restoreArea').inert = busy;
   }
   render();
